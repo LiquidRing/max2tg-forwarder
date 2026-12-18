@@ -655,6 +655,31 @@ async def test_reconnect_restores_a_dropped_account(bridge) -> None:
     assert "нет сохранённого токена" in replies[-1]
 
 
+class _SilentError(Exception):
+    """Ошибка без текста — как ``BackoffError`` из pyromax."""
+
+
+class _SilentAccounts(_Accounts):
+    async def reconnect_account(self, account_id: int) -> None:
+        raise _SilentError
+
+
+@pytest.mark.asyncio
+async def test_reconnect_error_without_text_is_still_named(bridge) -> None:
+    """Ошибка без текста не превращается в пустое «Не удалось переподключить:»."""
+    wrapper, storage = bridge
+    adapter = wrapper.adapter
+    await storage.add_account(owner_id=OWNER, nickname="Хозяин")
+    adapter._accounts = _SilentAccounts(set())  # type: ignore[assignment]
+
+    replies: list[str] = []
+    await adapter._cmd_max_reconnect(
+        _patch_answer(_message(OWNER, OWNER, "private"), replies),
+        CommandObject(command="max_reconnect", args=None),
+    )
+    assert replies[-1] == "Не удалось переподключить: _SilentError"
+
+
 @pytest.mark.asyncio
 async def test_owner_is_told_when_the_max_session_drops(bridge) -> None:
     """Потеря связи не остаётся тихой: владелец получает сообщение с кнопкой."""

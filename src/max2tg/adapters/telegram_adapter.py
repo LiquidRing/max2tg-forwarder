@@ -56,6 +56,7 @@ from ..models import (
 from ..ratelimit import RateLimiter
 from ..selftest import Scenario, build_scenarios
 from ..storage import Storage
+from ..util.errors import describe_error
 from ..util.media import (
     guess_mime,
     human_size,
@@ -551,12 +552,15 @@ class TelegramAdapter:
             return
         if isinstance(outcome, Exception):
             error = outcome
-            logger.error("Не удалось подключить аккаунт MAX %s: %s", account.id, error)
+            reason = describe_error(error)
+            logger.error(
+                "Не удалось подключить аккаунт MAX %s: %s", account.id, reason, exc_info=error
+            )
             await self._storage.remove_account(account.id)
-            if "2FA" in str(error) or "password is required" in str(error):
+            if "2FA" in reason or "password is required" in reason:
                 await message.answer(TWO_FACTOR_UNSUPPORTED)
                 return
-            await message.answer(escape_html(f"Не удалось подключить аккаунт: {error}"))
+            await message.answer(escape_html(f"Не удалось подключить аккаунт: {reason}"))
             return
 
         session = outcome
@@ -723,8 +727,11 @@ class TelegramAdapter:
         try:
             await self._accounts.reconnect_account(account.id)
         except Exception as error:
-            logger.warning("Не удалось переподключить аккаунт MAX %s: %s", account.id, error)
-            return escape_html(f"Не удалось переподключить: {error}")
+            reason = describe_error(error)
+            logger.warning(
+                "Не удалось переподключить аккаунт MAX %s: %s", account.id, reason, exc_info=True
+            )
+            return escape_html(f"Не удалось переподключить: {reason}")
         return f"✅ Аккаунт <b>{escape_html(account.nickname)}</b> снова на связи."
 
     async def _remove_account(self, account: MaxAccount) -> str:
